@@ -1,0 +1,78 @@
+# Tudo roda em containers. Só o Ollama fica instalado no PC.
+# Portas publicadas: 1883 (ESP32 via Wi-Fi) e 8123 (painel do HA no navegador).
+# Hermes (8642), MCP (8765) e Ollama (11434) ficam só em 127.0.0.1.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    ports:
+      - "8123:8123"
+    environment:
+      - TZ=America/Fortaleza
+    volumes:
+      - ./homeassistant:/config
+    depends_on:
+      - mosquitto
+
+  telegram-bridge:
+    build: ./telegram_bridge
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - MQTT_HOST=mosquitto
+    volumes:
+      - whisper_cache:/home/bridge/.cache    # modelo do Whisper baixado uma vez
+    depends_on:
+      - mosquitto
+
+  # agente e hermes usam a rede do PC (network_mode: host): 127.0.0.1 = o seu PC.
+  # Assim alcançam o Ollama em 127.0.0.1:11434 sem mudar a configuração dele.
+  agente:
+    build: ./agente
+    restart: unless-stopped
+    env_file: .env
+    network_mode: host
+    environment:
+      - MQTT_HOST=127.0.0.1                  # porta 1883 publicada pelo mosquitto
+      - HA_URL=http://127.0.0.1:8123         # porta 8123 publicada pelo homeassistant
+      - HERMES_URL=http://127.0.0.1:8642
+      - LLM_BASE_URL=http://127.0.0.1:11434/v1
+      - MCP_HOST=127.0.0.1                   # servidor MCP só acessível no próprio PC
+      - MCP_PORT=8765
+    volumes:
+      - agente_data:/data
+    depends_on:
+      - mosquitto
+      - homeassistant
+
+  # Hermes Agent (imagem oficial). Sobe com: docker compose --profile hermes up -d hermes
+  hermes:
+    image: nousresearch/hermes-agent:latest
+    profiles: ["hermes"]
+    restart: unless-stopped
+    command: gateway run
+    network_mode: host
+    environment:
+      - HERMES_UID=${HERMES_UID:-1000}
+      - HERMES_GID=${HERMES_GID:-1000}
+      - API_SERVER_ENABLED=true
+      - API_SERVER_HOST=127.0.0.1            # API do Hermes só acessível no próprio PC
+      - API_SERVER_KEY=${HERMES_API_KEY}
+    volumes:
+      - ./hermes/data:/opt/data              # config.yaml, sessões e logs ficam na pasta do projeto
+    depends_on:
+      - agente
+
+volumes:
+  mosquitto_data:
+  whisper_cache:
+  agente_data:
