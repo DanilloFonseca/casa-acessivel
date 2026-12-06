@@ -1,0 +1,40 @@
+# Cada componente só acessa os tópicos de que precisa.
+# Mesmo com bug no agente, ele não consegue publicar em tópicos arbitrários.
+
+user homeassistant
+topic readwrite casa/#
+topic readwrite homeassistant/#
+
+user esp32
+topic write casa/sala/estado
+topic write casa/sala/disponivel
+topic write casa/luz/estado
+topic write casa/luz/rgb/estado
+topic write casa/cenario/estado
+topic read casa/luz/set
+topic read casa/luz/rgb/set
+topic read casa/cenario/set
+
+user bridge
+topic write bot/entrada
+topic read bot/saida
+topic read casa/alertas
+topic write casa/bridge/disponivel
+
+user agente
+topic read bot/entrada
+topic write bot/saida
+topic read casa/sala/estado
+topic read casa/luz/estado
+topic read casa/luz/rgb/estado
+topic write casa/luz/set
+topic write casa/luz/rgb/set
+topic write casa/agente/#
+# Sonoff (ponte feita pelas automações do Home Assistant)
+topic write casa/lampada/set
+topic write casa/arvore/set
+topic read casa/lampada/estado
+topic read casa/arvore/estado
+# Ar-condicionado LG (ponte feita pelas automações do Home Assistant)
+topic write casa/ar/set
+topic read casa/ar/estado
