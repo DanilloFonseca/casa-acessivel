@@ -1,0 +1,5 @@
+aiomqtt==2.5.1
+httpx==0.28.1
+faster-whisper==1.2.1
+# av novo (testado: 19 falha com TypeError; 16 funciona) é incompatível com o faster-whisper 1.2.1
+av>=15,<17
