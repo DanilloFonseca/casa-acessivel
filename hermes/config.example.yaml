@@ -1,0 +1,25 @@
+# Copie para hermes/data/config.yaml (cp hermes/config.example.yaml hermes/data/config.yaml)
+# e cole o MCP_TOKEN do .env abaixo.
+# NÃO configure o gateway de Telegram nem o plugin homeassistant do Hermes:
+# o Telegram é atendido pelo nosso bridge e o HA só é acessado pelas nossas ferramentas.
+model:
+  default: "casa-hermes"
+  provider: "custom"
+  base_url: "http://127.0.0.1:11434/v1"   # Ollama no PC (o container usa a rede do PC)
+  context_length: 65536
+
+mcp_servers:
+  casa:
+    url: "http://127.0.0.1:8765/mcp"        # servidor MCP do agente
+    headers:
+      Authorization: "Bearer COLE_O_MCP_TOKEN_DO_.env"
+    tools:
+      include: [ler_sensor, consultar_historico, consultar_uso, controlar_dispositivo, mudar_cor_luz,
+                criar_alerta, listar_dispositivos]
+      prompts: false
+      resources: false
+
+gateway:
+  api_server:
+    model_name: hermes-agent
+# A chave e o endereço do API Server vêm do docker-compose (API_SERVER_KEY = HERMES_API_KEY do .env).

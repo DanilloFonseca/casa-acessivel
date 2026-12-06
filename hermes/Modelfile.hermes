@@ -1,0 +1,4 @@
+# Modelo do Hermes Agent: o Hermes exige pelo menos 64k de contexto.
+FROM qwen3:4b-instruct-2507-q4_K_M
+PARAMETER num_ctx 65536
+PARAMETER temperature 0.2

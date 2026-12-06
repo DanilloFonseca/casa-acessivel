@@ -1,0 +1,4 @@
+# Modelo do modo "direto" (sem Hermes): mais leve, 8k de contexto bastam.
+FROM qwen3:1.7b
+PARAMETER num_ctx 8192
+PARAMETER temperature 0.2
