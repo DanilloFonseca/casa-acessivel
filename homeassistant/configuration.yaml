@@ -1,0 +1,17 @@
+default_config:
+
+recorder:
+  purge_keep_days: 14
+
+mqtt: !include mqtt.yaml
+input_select: !include input_select.yaml
+automation: !include automations.yaml
+
+lovelace:
+  dashboards:
+    casa-painel:
+      mode: yaml
+      title: Casa Acessível
+      icon: mdi:home-heart
+      show_in_sidebar: true
+      filename: dashboards/casa.yaml

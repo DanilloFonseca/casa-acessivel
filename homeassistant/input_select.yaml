@@ -1,0 +1,9 @@
+casa_cenario:
+  name: Cenário de simulação
+  icon: mdi:movie-open-cog
+  options:
+    - normal
+    - onda_calor
+    - queda_umidade
+    - falha_sensor
+  initial: normal

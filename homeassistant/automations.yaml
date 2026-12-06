@@ -1,0 +1,181 @@
+# Automações fixas: NÃO dependem do LLM. Elas só AVISAM; nenhuma liga aparelhos por causa da temperatura.
+# Os alertas saem em casa/alertas e o bridge entrega no Telegram.
+
+# Alerta fixo: temperatura >= 30 °C gera aviso no Telegram.
+- id: casa_alerta_temperatura_alta
+  alias: "Casa — alerta: temperatura >= 30 °C"
+  mode: single
+  triggers:
+    - trigger: template
+      value_template: "{{ states('sensor.casa_sala_temperatura') | float(0) >= 30 }}"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: casa/alertas
+        payload: >-
+          {{ {"nivel": "critico", "origem": "home_assistant",
+              "texto": "🌡️ ALERTA: a sala está com " ~ states('sensor.casa_sala_temperatura')
+                       ~ " °C (limite 30 °C). Ventile o ambiente e beba água."} | to_json }}
+
+- id: casa_alerta_falha_sensor
+  alias: "Casa — alerta: sensor da sala sem dados"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.casa_sala_temperatura
+      to: "unavailable"
+      for: "00:00:30"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: casa/alertas
+        payload: >-
+          {{ {"nivel": "critico", "origem": "home_assistant",
+              "texto": "📡 O sensor da sala parou de enviar dados há 30 s."} | to_json }}
+
+- id: casa_agente_offline
+  alias: "Casa — agente de IA offline"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.casa_agente_ia
+      to: "off"
+      for: "00:00:30"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: casa/alertas
+        payload: >-
+          {{ {"nivel": "atencao", "origem": "home_assistant",
+              "texto": "🤖 Assistente de IA offline. Use /luz on, /cor azul etc. Os alertas continuam."} | to_json }}
+
+- id: casa_cenario_publicar
+  alias: "Casa — publicar cenário de simulação"
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: input_select.casa_cenario
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: casa/cenario/set
+        payload: "{{ states('input_select.casa_cenario') }}"
+
+# ---------------------------------------------------------------------------------------------
+# Sonoff (BASICR4 via integração Sonoff LAN): ponte MQTT <-> interruptor.
+# O agente publica ON/OFF em casa/<aparelho>/set e espera a confirmação em casa/<aparelho>/estado.
+- id: casa_sonoff_comando
+  alias: "Casa — Sonoff: comando MQTT -> interruptor"
+  mode: queued
+  triggers:
+    - trigger: mqtt
+      topic: casa/lampada/set
+      id: switch.luz_sala_sonoff_1002be666c_1
+    - trigger: mqtt
+      topic: casa/arvore/set
+      id: switch.arvore_de_natal_sonoff_1002be1946_1
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.payload in ['ON', 'OFF'] }}"
+  actions:
+    - action: "switch.turn_{{ 'on' if trigger.payload == 'ON' else 'off' }}"
+      target:
+        entity_id: "{{ trigger.id }}"
+    # Espera o Sonoff reportar o novo estado (até 4 s) e publica a confirmação.
+    # Se o aparelho não responder, nada é publicado e o agente avisa que não houve confirmação.
+    - wait_template: "{{ is_state(trigger.id, 'on' if trigger.payload == 'ON' else 'off') }}"
+      timeout: "00:00:04"
+      continue_on_timeout: true
+    - if:
+        - condition: template
+          value_template: "{{ is_state(trigger.id, 'on' if trigger.payload == 'ON' else 'off') }}"
+      then:
+        - action: mqtt.publish
+          data:
+            topic: "{{ trigger.topic | replace('/set', '/estado') }}"
+            payload: "{{ trigger.payload }}"
+            retain: true
+
+# Mudança feita fora do Telegram (app eWeLink, botão físico, painel do HA) também vai para o MQTT.
+- id: casa_sonoff_estado
+  alias: "Casa — Sonoff: estado -> MQTT"
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id:
+        - switch.luz_sala_sonoff_1002be666c_1
+        - switch.arvore_de_natal_sonoff_1002be1946_1
+    - trigger: homeassistant
+      event: start
+  actions:
+    - repeat:
+        for_each:
+          - entidade: switch.luz_sala_sonoff_1002be666c_1
+            topico: casa/lampada/estado
+          - entidade: switch.arvore_de_natal_sonoff_1002be1946_1
+            topico: casa/arvore/estado
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ states(repeat.item.entidade) in ['on', 'off'] }}"
+            then:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ repeat.item.topico }}"
+                  payload: "{{ states(repeat.item.entidade) | upper }}"
+                  retain: true
+
+# ---------------------------------------------------------------------------------------------
+# Ar-condicionado LG (integração LG ThinQ): ponte MQTT <-> clima.
+# Ligar = modo "cool" (resfriar); desligar = modo "off". O estado do clima é o modo atual.
+- id: casa_ar_comando
+  alias: "Casa — Ar-condicionado: comando MQTT -> LG"
+  mode: queued
+  triggers:
+    - trigger: mqtt
+      topic: casa/ar/set
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.payload in ['ON', 'OFF'] }}"
+  actions:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.quarto_ar_condicionado
+      data:
+        hvac_mode: "{{ 'cool' if trigger.payload == 'ON' else 'off' }}"
+    # Espera a LG confirmar o novo estado (até 10 s, passa pela nuvem) e publica a confirmação.
+    - wait_template: >-
+        {{ (trigger.payload == 'ON' and states('climate.quarto_ar_condicionado') not in ['off', 'unavailable', 'unknown'])
+           or (trigger.payload == 'OFF' and is_state('climate.quarto_ar_condicionado', 'off')) }}
+      timeout: "00:00:10"
+      continue_on_timeout: true
+    - if:
+        - condition: template
+          value_template: >-
+            {{ (trigger.payload == 'ON' and states('climate.quarto_ar_condicionado') not in ['off', 'unavailable', 'unknown'])
+               or (trigger.payload == 'OFF' and is_state('climate.quarto_ar_condicionado', 'off')) }}
+      then:
+        - action: mqtt.publish
+          data:
+            topic: casa/ar/estado
+            payload: "{{ trigger.payload }}"
+            retain: true
+
+# Mudança feita fora do Telegram (controle remoto, app LG, painel do HA) também vai para o MQTT.
+- id: casa_ar_estado
+  alias: "Casa — Ar-condicionado: estado -> MQTT"
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: climate.quarto_ar_condicionado
+    - trigger: homeassistant
+      event: start
+  conditions:
+    - condition: template
+      value_template: "{{ states('climate.quarto_ar_condicionado') not in ['unavailable', 'unknown'] }}"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: casa/ar/estado
+        payload: "{{ 'OFF' if is_state('climate.quarto_ar_condicionado', 'off') else 'ON' }}"
+        retain: true

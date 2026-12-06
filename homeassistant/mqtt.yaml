@@ -1,0 +1,57 @@
+# O broker é configurado pela interface (Integração MQTT -> host "mosquitto", usuário "homeassistant").
+sensor:
+  - name: "Casa Sala Temperatura"
+    unique_id: casa_sala_temperatura
+    state_topic: "casa/sala/estado"
+    value_template: "{{ value_json.temperatura }}"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    availability_topic: "casa/sala/disponivel"
+    expire_after: 60
+
+  - name: "Casa Sala Umidade"
+    unique_id: casa_sala_umidade
+    state_topic: "casa/sala/estado"
+    value_template: "{{ value_json.umidade }}"
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    availability_topic: "casa/sala/disponivel"
+    expire_after: 60
+
+  - name: "Casa Cenario"
+    unique_id: casa_cenario
+    state_topic: "casa/cenario/estado"
+    icon: mdi:movie-open-cog
+
+  - name: "Casa Agente Backend"
+    unique_id: casa_agente_backend
+    state_topic: "casa/agente/backend"
+    icon: mdi:robot
+
+binary_sensor:
+  - name: "Casa Agente IA"
+    unique_id: casa_agente_ia
+    state_topic: "casa/agente/disponivel"
+    payload_on: "online"
+    payload_off: "offline"
+    device_class: connectivity
+
+  - name: "Casa Bridge Telegram"
+    unique_id: casa_bridge_telegram
+    state_topic: "casa/bridge/disponivel"
+    payload_on: "online"
+    payload_off: "offline"
+    device_class: connectivity
+
+light:
+  - name: "Casa Luz Sala"
+    unique_id: casa_luz_sala
+    command_topic: "casa/luz/set"
+    state_topic: "casa/luz/estado"
+    payload_on: "ON"
+    payload_off: "OFF"
+    rgb_command_topic: "casa/luz/rgb/set"     # payload "r,g,b"
+    rgb_state_topic: "casa/luz/rgb/estado"
+

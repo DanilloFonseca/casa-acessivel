@@ -1,0 +1,83 @@
+title: Casa Acessível
+views:
+  - title: Sala
+    path: sala
+    icon: mdi:home-heart
+    cards:
+      - type: light
+        entity: light.casa_luz_sala
+        name: Luz da sala        # toque para ligar/desligar; ⋮ para escolher a cor
+      - type: entities
+        title: Aparelhos (Sonoff)
+        entities:
+          - entity: switch.luz_sala_sonoff_1002be666c_1
+            name: Lâmpada
+          - entity: switch.arvore_de_natal_sonoff_1002be1946_1
+            name: Árvore de Natal
+      - type: thermostat
+        entity: climate.quarto_ar_condicionado
+        name: Ar-condicionado do quarto
+      - type: horizontal-stack
+        cards:
+          - type: gauge
+            entity: sensor.casa_sala_temperatura
+            name: Temperatura
+            min: 10
+            max: 45
+            needle: true
+            severity:
+              green: 10
+              yellow: 27
+              red: 30
+          - type: gauge
+            entity: sensor.casa_sala_umidade
+            name: Umidade
+            min: 0
+            max: 100
+      - type: history-graph
+        title: Temperatura e umidade (24 h)
+        hours_to_show: 24
+        entities:
+          - entity: sensor.casa_sala_temperatura
+            name: Temperatura
+          - entity: sensor.casa_sala_umidade
+            name: Umidade
+      - type: history-graph
+        title: Aparelhos (24 h)
+        hours_to_show: 24
+        entities:
+          - entity: light.casa_luz_sala
+            name: Luz da sala
+          - entity: switch.luz_sala_sonoff_1002be666c_1
+            name: Lâmpada
+          - entity: switch.arvore_de_natal_sonoff_1002be1946_1
+            name: Árvore de Natal
+          - entity: climate.quarto_ar_condicionado
+            name: Ar-condicionado
+
+  - title: Sistema
+    path: sistema
+    icon: mdi:cog
+    cards:
+      - type: entities
+        title: Serviços
+        entities:
+          - entity: binary_sensor.casa_agente_ia
+            name: Assistente de IA
+          - entity: sensor.casa_agente_backend
+            name: Backend do assistente
+          - entity: binary_sensor.casa_bridge_telegram
+            name: Bridge Telegram
+      - type: entities
+        title: Simulação
+        entities:
+          - entity: input_select.casa_cenario
+          - entity: sensor.casa_cenario
+            name: Cenário ativo (confirmado pelo ESP32)
+      - type: logbook
+        title: Eventos recentes
+        hours_to_show: 6
+        entities:
+          - light.casa_luz_sala
+          - binary_sensor.casa_agente_ia
+          - sensor.casa_cenario
