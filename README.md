@@ -104,7 +104,7 @@ flowchart LR
     HA <-->|LG ThinQ| CL <--> L
 ```
 
-Resumo em uma frase: **o MQTT é o "barramento" da casa**. O ESP32, o Home Assistant, o bridge do Telegram e o agente só conversam por tópicos MQTT, cada um com usuário e permissões próprios. O agente consulta o histórico do Home Assistant para as estatísticas e usa modelos de IA locais (Ollama) para entender linguagem natural.
+Resumo em uma frase: **o MQTT é o "barramento" da casa**. O ESP32, o Home Assistant, o bridge do Telegram e o agente trocam comandos, estados e mensagens por tópicos MQTT, cada um com usuário e permissões próprios. Fora do MQTT, o agente consulta o histórico do Home Assistant pela API REST, usa modelos de IA locais (Ollama) para entender linguagem natural e fala com o Hermes por HTTP e MCP.
 
 ### Decisões de projeto: por que escolhemos assim
 
@@ -313,7 +313,12 @@ O núcleo Arduino-ESP32 3.x controla o LED da placa com `rgbLedWrite`; o 2.x, co
   </tr>
 </table>
 
-> ⚠️ **Rede elétrica de 100–240 V:** faça a ligação com o **disjuntor desligado** e, se não tiver experiência com instalações elétricas, peça ajuda a um eletricista. Respeite a corrente máxima indicada no aparelho.
+<p align="center">
+  <img src="docs/img/montando_sonoff.jpg" alt="Sonoff BASICR4 aberto ao lado de um cabo com plugue de tomada" width="600">
+  <br><em>Montagem real: Sonoff BASICR4 com a tampa dos bornes aberta e o cabo com plugue que vai na entrada (Input: L e N). A saída (Output) vai para a lâmpada ou para a árvore.</em>
+</p>
+
+> ⚠️ **Rede elétrica de 100–240 V:** Se não tiver experiência com instalações elétricas, peça ajuda a um eletricista. Respeite a corrente máxima indicada no aparelho.
 
 ### 4.5 Ar-condicionado LG (integração LG ThinQ)
 - **O que faz:** o ar-condicionado do quarto é controlado pela integração oficial **LG ThinQ**, que já vem no Home Assistant. Ela usa a nuvem da LG e um **token de acesso pessoal (PAT)** criado pela própria pessoa no site da LG.
@@ -458,9 +463,9 @@ Também é possível escrever ou falar normalmente: "liga a lâmpada", "desliga 
 ### Outras proteções
 - **Confirmação vinda do dispositivo:** o ✅ só aparece quando o ESP32, o Sonoff ou o ar LG confirmam o novo estado.
 - **Trava anti-alucinação:** resposta que afirma ação ou cita número sem ferramenta por trás é descartada.
-- **IA sem autonomia:** o prompt e as ferramentas proíbem acionar algo por causa de leituras. Pedidos condicionais viram apenas avisos.
-- **Hermes com menor privilégio:** só ferramentas de leitura, e checagem automática dos toolsets antes de cada uso.
-- **Serviços internos só no próprio PC:** Hermes (8642), MCP (8765) e Ollama (11434) escutam em `127.0.0.1`. O MCP exige **token Bearer**.
+- **IA sem autonomia:** o prompt proíbe acionar algo por causa de leituras: pedidos condicionais são recusados, e o agente oferece criar um aviso no lugar. Nenhuma ferramenta agenda ou condiciona ações; o único gatilho automático, `criar_alerta`, só manda mensagem.
+- **Hermes com menor privilégio:** só ferramentas de leitura, e checagem automática dos toolsets antes do primeiro uso.
+- **Serviços internos só no próprio PC:** Hermes (8642), MCP (8765) e Ollama (11434) escutam em `127.0.0.1`. A API do Hermes e o MCP ainda exigem **token Bearer** (`HERMES_API_KEY` e `MCP_TOKEN`, gerados com `openssl rand -hex 24`); o Ollama não tem autenticação.
 - **Token da LG fora do projeto:** o PAT da LG fica só dentro do Home Assistant (em `.storage/`, fora do Git), nunca no `.env`, que é carregado em outros containers.
 - **Segredos fora do repositório:** `.env`, `config.h`, `passwd`, `hermes/data/` e `homeassistant/.storage/` estão no `.gitignore`. O token do Telegram nunca é escrito nos logs.
 
@@ -555,7 +560,7 @@ sudo usermod -aG dialout $USER
 
 ### 12.3 Baixar o projeto e criar o `.env`
 ```bash
-git clone <url-do-repositório> casa-acessivel
+git clone https://github.com/DanilloFonseca/casa-acessivel.git
 cd casa-acessivel
 cp .env.example .env
 ```
@@ -567,7 +572,7 @@ cp .env.example .env
 3. Abra uma conversa com o **@userinfobot**. Ele mostra o seu **ID numérico**. Cole em `TELEGRAM_USUARIOS_PERMITIDOS`. Para mais de uma pessoa, separe por vírgula.
 4. Abra a conversa com o seu bot novo e aperte **Iniciar**. Um bot não pode mandar mensagem para quem nunca falou com ele.
 
-**Por quê:** o token é a "senha" do bot. O ID define **quem** pode controlar a casa: mensagens de qualquer outra pessoa são ignoradas e registradas na auditoria.
+**Por quê:** o token é a "senha" do bot. O ID define **quem** pode controlar a casa: mensagens de qualquer outra pessoa são ignoradas pelo bridge e aparecem no log dele.
 
 ### 12.5 Preencher senhas e tokens do `.env`
 Gere dois valores aleatórios, um para `HERMES_API_KEY` e outro para `MCP_TOKEN`:
@@ -646,7 +651,7 @@ docker compose logs -f agente telegram-bridge    # Ctrl+C para sair
 3. No VS Code: ícone do PlatformIO → **Pick a folder** → selecione a pasta **`firmware/`** (não a raiz do projeto: o PlatformIO precisa enxergar o `platformio.ini`).
 4. Conecte a placa pela porta USB e clique em **Upload** (seta → na barra inferior). Depois abra o **Serial Monitor** (ícone de tomada).
 
-✔️ O monitor serial mostra o Wi-Fi conectado, `mqtt ok` e leituras do DHT11 a cada 5 s. No painel do HA, os medidores de temperatura e umidade passam a mostrar valores.
+✔️ O monitor serial mostra `[wifi] IP …`, `[mqtt] conectando... ok` e uma linha `[dht]` com a leitura a cada 5 s. No painel do HA, os medidores de temperatura e umidade passam a mostrar valores.
 
 Quer ver as mensagens passando pelo MQTT? Este comando "escuta" todos os tópicos da casa:
 ```bash
@@ -850,4 +855,4 @@ Os dados ficam guardados entre um uso e outro: histórico do HA, auditoria, cach
 
 ## 17. Uso de IA no desenvolvimento
 
-Ferramentas de IA foram utilizadas como apoio na **escrita e na correção do código** e na redação desta documentação. Todo o código foi revisado, executado e testado no nosso próprio ambiente (ESP32, Home Assistant, Telegram, Sonoff e ar-condicionado LG).
+Utilizei o Claude, da Anthropic, e o Gemini, do Google, como apoio para discutir a arquitetura, escrever e corrigir o código, redigir esta documentação e gerar as imagens do diagrama e da tabela do relatório. As decisões de projeto foram minhas, e todo o código foi revisado, executado e testado no meu próprio ambiente (ESP32, Home Assistant, Telegram, Sonoff e ar-condicionado LG).
